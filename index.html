@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Banco</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{
+  --carta:#dcdfdf; --alta:#eef0ef; --inchiostro:#14161a;
+  --matita:#2a4a7a; --barra:#000; --tenue:#8b9092; --filo:#b9bdbd;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:var(--carta); color:var(--inchiostro);
+  font-family:"Newsreader",Georgia,serif; font-size:17px; line-height:1.5;
+}
+.mono,button,input,h2,h3,.et{font-family:"IBM Plex Mono",ui-monospace,monospace}
+
+/* ---- barra fissa ---- */
+#top{
+  position:sticky;top:0;z-index:10;
+  background:var(--carta);
+  border-bottom:1px solid var(--inchiostro);
+}
+#top .fila{display:flex;align-items:stretch}
+#top .marchio{
+  padding:.7rem .9rem;font-size:.7rem;letter-spacing:.22em;text-transform:uppercase;
+  font-weight:500;font-family:"IBM Plex Mono",monospace;display:flex;align-items:center;
+  border-right:1px solid var(--filo);
+}
+.modo{
+  flex:1;border:0;border-right:1px solid var(--filo);background:transparent;
+  font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;
+  padding:.7rem .4rem;cursor:pointer;color:#4a5054;
+}
+.modo:last-child{border-right:0}
+.modo.on{background:var(--barra);color:var(--carta)}
+#riga{
+  font-size:.62rem;letter-spacing:.05em;color:var(--tenue);
+  padding:.35rem .9rem;border-top:1px solid var(--filo);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-family:"IBM Plex Mono",monospace;
+}
+
+main{padding:0 0 3rem}
+.vista{display:none}
+.vista.on{display:block}
+.blocco{padding:1rem .9rem;border-bottom:1px solid var(--filo)}
+h2{font-size:.66rem;letter-spacing:.2em;text-transform:uppercase;font-weight:500;margin:0 0 .7rem;color:var(--tenue)}
+
+button{font-size:.72rem;letter-spacing:.06em;background:transparent;border:1px solid var(--inchiostro);color:var(--inchiostro);padding:.5rem .7rem;cursor:pointer;border-radius:0;transition:background .12s,color .12s}
+button:active{background:var(--inchiostro);color:var(--carta)}
+button.ghost{border-color:var(--filo);color:#4a5054}
+button[disabled]{opacity:.35;cursor:default}
+button.op{display:block;width:100%;text-align:left;margin-bottom:-1px;font-size:.72rem}
+.row{display:flex;flex-wrap:wrap;gap:.4rem}
+.row+.row{margin-top:.4rem}
+:focus-visible{outline:2px solid var(--matita);outline-offset:1px}
+input[type=text]{font-size:.85rem;background:var(--alta);border:1px solid var(--filo);padding:.5rem;width:100%;color:var(--inchiostro);border-radius:0}
+label.check{font-size:.66rem;display:flex;align-items:center;gap:.4rem;margin-top:.5rem;color:#4a5054;font-family:"IBM Plex Mono",monospace}
+.nota{font-size:.84rem;font-style:italic;color:#4a5054;margin:.5rem 0 0;font-family:"Newsreader",serif}
+
+/* ---- lettura ---- */
+#indice{max-height:40vh;overflow-y:auto;border:1px solid var(--filo);background:var(--alta)}
+#indice:empty{display:none}
+.cap{padding:.55rem .7rem;border-bottom:1px solid var(--filo);cursor:pointer;font-size:.92rem;display:flex;gap:.6rem;align-items:baseline;font-family:"Newsreader",serif}
+.cap:last-child{border-bottom:0}
+.cap .n{font-family:"IBM Plex Mono",monospace;font-size:.62rem;color:var(--tenue);flex:0 0 2rem}
+.cap.corrente{background:var(--barra);color:var(--carta)}
+.cap.corrente .n{color:var(--carta)}
+#lettura{padding:1rem .9rem 0}
+#lettura:empty::before{content:"Nessun capitolo aperto.";color:var(--tenue);font-style:italic}
+#lettura h4{font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;margin:0 0 1rem;color:var(--tenue);font-family:"IBM Plex Mono",monospace}
+#lettura p{margin:0 0 .9rem;padding:.15rem .3rem .15rem .55rem;border-left:3px solid transparent;cursor:pointer;font-size:1.04rem;line-height:1.64}
+#lettura p.sel{border-left-color:var(--matita);background:#fff}
+#barraSel{
+  position:sticky;bottom:0;background:var(--carta);
+  border-top:1px solid var(--inchiostro);padding:.6rem .9rem;
+  display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;
+}
+#contaSel{font-size:.64rem;color:var(--tenue);margin-left:auto;font-family:"IBM Plex Mono",monospace}
+
+/* ---- banco ---- */
+#anteprima{
+  background:var(--alta);border:1px solid var(--filo);padding:.6rem .7rem;
+  font-size:.93rem;line-height:1.5;max-height:6rem;overflow:hidden;position:relative;cursor:pointer;
+}
+#anteprima.aperto{max-height:none;overflow:visible;cursor:default}
+#anteprima:empty::before{content:"Vuoto. Scegli un passo dalla Lettura.";color:var(--tenue);font-style:italic}
+#fonte{width:100%;min-height:9rem;background:var(--alta);border:1px solid var(--matita);padding:.7rem;font-family:"Newsreader",serif;font-size:1rem;line-height:1.55;color:var(--inchiostro);resize:vertical;border-radius:0}
+
+.tabop{display:flex;border:1px solid var(--inchiostro);margin-bottom:.8rem}
+.tabop button{flex:1;border:0;border-right:1px solid var(--filo);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;padding:.55rem .2rem}
+.tabop button:last-child{border-right:0}
+.tabop button.on{background:var(--barra);color:var(--carta)}
+.pannello{display:none}
+.pannello.on{display:block}
+
+#cancellaBox{background:var(--alta);border:1px solid var(--filo);padding:.8rem;line-height:2.1;max-height:20rem;overflow-y:auto;margin-top:.6rem}
+.w{cursor:pointer;padding:0 .05em}
+.w.off{background:var(--barra);color:var(--barra);border-radius:1px}
+#tessereBox{background:var(--alta);border:1px solid var(--filo);padding:.5rem;max-height:20rem;overflow-y:auto;margin-top:.6rem}
+.tessera{border:1px solid var(--filo);background:var(--carta);padding:.45rem .55rem;margin-bottom:.35rem;cursor:pointer;font-size:.92rem;font-family:"Newsreader",serif}
+.tessera.sel{border-color:var(--matita);border-width:2px;background:#fff}
+
+#risultato{background:var(--alta);border:1px solid var(--inchiostro);padding:.9rem;white-space:pre-wrap;min-height:5rem;font-size:1rem;line-height:1.6;max-height:45vh;overflow-y:auto}
+#risultato:empty::before{content:"Nessun risultato.";color:var(--tenue);font-style:italic}
+.kwic{font-size:.8rem;line-height:1.9;white-space:normal;font-family:"IBM Plex Mono",monospace}
+.kwic b{color:var(--matita)}
+.kwic .fonte{color:var(--tenue);font-size:.66rem}
+
+.versione{border-top:1px solid var(--filo);padding:.55rem 0;display:flex;gap:.6rem}
+.versione .et{font-size:.62rem;color:var(--tenue);flex:0 0 4.6rem;padding-top:.2rem}
+.versione .tx{flex:1;font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;font-family:"Newsreader",serif}
+#versioni:empty::after{content:"Ancora niente salvato.";font-style:italic;color:var(--tenue);font-size:.9rem;font-family:"Newsreader",serif}
+
+@media (min-width:720px){body{font-size:18px;max-width:46rem;margin:0 auto;border-left:1px solid var(--filo);border-right:1px solid var(--filo);min-height:100vh}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<div id="top">
+  <div class="fila">
+    <div class="marchio">Banco</div>
+    <button class="modo on" data-vista="lettura">Lettura</button>
+    <button class="modo" data-vista="banco">Banco</button>
+  </div>
+  <div id="riga">Nessun libro aperto</div>
+</div>
+
+<main>
+
+<!-- ============ LETTURA ============ -->
+<div class="vista on" id="vLettura">
+  <div class="blocco">
+    <div class="row">
+      <button id="btnEpub">Apri .epub</button>
+      <button class="ghost" id="btnTxt">Apri .txt</button>
+      <button class="ghost" id="btnCampione">Campione</button>
+      <button class="ghost" id="btnIndice">Indice</button>
+    </div>
+    <input type="file" id="fileEpub" accept=".epub,application/epub+zip" hidden>
+    <input type="file" id="fileTxt" accept=".txt,text/plain" hidden>
+    <div id="indice" hidden style="margin-top:.7rem"></div>
+  </div>
+
+  <div id="lettura"></div>
+
+  <div id="barraSel">
+    <button class="ghost" id="btnPrec" disabled>←</button>
+    <button class="ghost" id="btnSucc" disabled>→</button>
+    <button id="btnUsaSel">Al banco</button>
+    <span id="contaSel"></span>
+  </div>
+</div>
+
+<!-- ============ BANCO ============ -->
+<div class="vista" id="vBanco">
+
+  <div class="blocco">
+    <h2>Testo di lavoro</h2>
+    <div id="anteprima"></div>
+    <div class="row" style="margin-top:.5rem">
+      <button class="ghost" id="btnEspandi">Espandi</button>
+      <button class="ghost" id="btnModifica">Modifica</button>
+    </div>
+    <textarea id="fonte" hidden style="margin-top:.5rem"></textarea>
+  </div>
+
+  <div class="blocco">
+    <div class="tabop">
+      <button class="on" data-pan="canc">Cancellatura</button>
+      <button data-pan="rior">Riordino</button>
+      <button data-pan="estr">Estrazione</button>
+    </div>
+
+    <div class="pannello on" id="pCanc">
+      <div class="row">
+        <button id="btnCaricaCanc">Carica</button>
+        <button class="ghost" id="btnInverti">Inverti</button>
+        <button class="ghost" id="btnAzzeraCanc">Scopri tutto</button>
+        <button id="btnCancRis">Al risultato</button>
+      </div>
+      <p class="nota">Tocca le parole per coprirle.</p>
+      <div id="cancellaBox"></div>
+    </div>
+
+    <div class="pannello" id="pRior">
+      <button class="op" data-op="alfa">Alfabetico</button>
+      <button class="op" data-op="inverso">Inverso</button>
+      <button class="op" data-op="tessere">Tessere — a mano</button>
+      <div id="tessereWrap" hidden>
+        <div class="row" style="margin-top:.6rem">
+          <button class="ghost" id="btnMescola">Mescola</button>
+          <button id="btnTessRis">Al risultato</button>
+        </div>
+        <p class="nota">Tocca due tessere: si scambiano.</p>
+        <div id="tessereBox"></div>
+      </div>
+    </div>
+
+    <div class="pannello" id="pEstr">
+      <input type="text" id="parola" placeholder="una parola — es. mare">
+      <label class="check"><input type="checkbox" id="tuttoLibro"> in tutto il libro</label>
+      <div class="row" style="margin-top:.5rem">
+        <button data-op="concordanza">Occorrenze col contesto</button>
+        <button class="ghost" data-op="frasiCon">Frasi intere</button>
+      </div>
+      <div style="margin-top:.9rem">
+        <button class="op" data-op="dialogato">Solo il dialogato</button>
+        <button class="op" data-op="ultime">Ultima parola di ogni frase</button>
+        <button class="op" data-op="anadiplosi">Catena anadiplosica</button>
+        <button class="op" data-op="incipit">Prima frase di ogni capoverso</button>
+        <button class="op" data-op="lunghe">Frasi oltre le 25 parole</button>
+        <button class="op" data-op="brevi">Frasi sotto le 8 parole</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="blocco">
+    <h2>Risultato</h2>
+    <div id="risultato"></div>
+    <div class="row" style="margin-top:.6rem">
+      <button id="btnRilancia">Rilancia</button>
+      <button class="ghost" id="btnSalva">Salva</button>
+      <button class="ghost" id="btnCopia">Copia</button>
+      <button class="ghost" id="btnScarica">Scarica</button>
+    </div>
+    <p class="nota">Rilancia mette il risultato nel testo di lavoro, qui sopra.</p>
+  </div>
+
+  <div class="blocco">
+    <h2>Versioni</h2>
+    <div id="versioni"></div>
+    <div class="row" style="margin-top:.6rem"><button class="ghost" id="btnScaricaTutto">Scarica tutte</button></div>
+  </div>
+</div>
+
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+let libro = null, iCap = -1, versioni = [], testoLavoro = '';
+
+/* ---------- viste ---------- */
+$$('.modo').forEach(b=>b.addEventListener('click', ()=>{
+  $$('.modo').forEach(x=>x.classList.toggle('on', x===b));
+  $('#vLettura').classList.toggle('on', b.dataset.vista==='lettura');
+  $('#vBanco').classList.toggle('on', b.dataset.vista==='banco');
+  window.scrollTo(0,0);
+}));
+function vaiA(v){ $$('.modo').find(b=>b.dataset.vista===v).click(); }
+
+$$('.tabop button').forEach(b=>b.addEventListener('click', ()=>{
+  $$('.tabop button').forEach(x=>x.classList.toggle('on', x===b));
+  $('#pCanc').classList.toggle('on', b.dataset.pan==='canc');
+  $('#pRior').classList.toggle('on', b.dataset.pan==='rior');
+  $('#pEstr').classList.toggle('on', b.dataset.pan==='estr');
+}));
+
+/* ---------- riga di stato ---------- */
+function riga(){
+  const p = [];
+  if(libro) p.push(libro.titolo);
+  if(iCap>=0 && libro) p.push('cap. '+(iCap+1)+'/'+libro.capitoli.length);
+  if(testoLavoro) p.push(parole(testoLavoro).length+' par · '+frasi(testoLavoro).length+' fr in lavoro');
+  $('#riga').textContent = p.join('  ·  ') || 'Nessun libro aperto';
+}
+
+/* ---------- segmentazione ---------- */
+function frasi(t){
+  const fuori = [];
+  // gli a capo sono confini certi: spezzo prima per riga, poi dentro la riga
+  t.split(/\n+/).forEach(riga=>{
+    const r = riga.replace(/[^\S\n]+/g,' ').trim();
+    if(!r) return;
+    r.split(/(?<=[.!?…])\s+(?=[«»"'“‘‹—–‒―\-\p{Lu}\p{N}])/u)
+     .map(s=>s.trim()).filter(Boolean)
+     .forEach(s=>fuori.push(s));
+  });
+  return fuori;
+}
+// chiave d'ordinamento: ignora i segni iniziali
+function chiave(s){
+  return s.replace(/^[^\p{L}\p{N}]+/u,'');
+}
+const capoversi = t => t.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+const parole = t => t.match(/[\p{L}\p{N}’'-]+/gu) || [];
+const norm = w => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\p{L}\p{N}]/gu,'');
+const esc = s => s.replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+/* ---------- EPUB ---------- */
+const BLOCCHI = 'p,div,h1,h2,h3,h4,h5,h6,blockquote,li,td,pre,section,article,center,figcaption';
+function estraiBlocchi(doc){
+  const out = [];
+  if(!doc.body) return out;
+  doc.body.querySelectorAll('br').forEach(b=>b.replaceWith(doc.createTextNode('\n')));
+  doc.body.querySelectorAll(BLOCCHI).forEach(n=>{
+    if(n.querySelector(BLOCCHI)) return;
+    n.textContent.split('\n').forEach(r=>{
+      const t = r.replace(/[^\S\n]+/g,' ').trim();
+      if(t) out.push(t);
+    });
+  });
+  if(!out.length){
+    const t = doc.body.textContent.replace(/\s+/g,' ').trim();
+    if(t) out.push(t);
+  }
+  const fin = [];
+  out.forEach(b=>{
+    if(b.length<=1200){ fin.push(b); return; }
+    let g=[];
+    frasi(b).forEach(f=>{ g.push(f); if(g.join(' ').length>500){ fin.push(g.join(' ')); g=[]; } });
+    if(g.length) fin.push(g.join(' '));
+  });
+  return fin;
+}
+async function leggi(zip,path){
+  const f = zip.file(path) || zip.file(decodeURIComponent(path));
+  if(!f) throw new Error('manca '+path);
+  return f.async('string');
+}
+function risolvi(base,href){
+  const p = href.split('#')[0];
+  if(p.startsWith('/')) return p.slice(1);
+  return (base+p).replace(/[^/]+\/\.\.\//g,'');
+}
+async function leggiToc(zip,base,opfDoc,manifest){
+  const m = {};
+  const nav = [...opfDoc.querySelectorAll('manifest > item')].find(i=>(i.getAttribute('properties')||'').includes('nav'));
+  if(nav){
+    try{
+      const d = new DOMParser().parseFromString(await leggi(zip,risolvi(base,nav.getAttribute('href'))),'text/html');
+      d.querySelectorAll('nav a').forEach(a=>{
+        const h=(a.getAttribute('href')||'').split('#')[0].split('/').pop();
+        const t=a.textContent.replace(/\s+/g,' ').trim();
+        if(h&&t&&!m[h]) m[h]=t;
+      });
+      if(Object.keys(m).length) return m;
+    }catch{}
+  }
+  const ncx = opfDoc.querySelector('spine')?.getAttribute('toc');
+  if(ncx && manifest[ncx]){
+    try{
+      const d = new DOMParser().parseFromString(await leggi(zip,risolvi(base,manifest[ncx].href)),'application/xml');
+      d.querySelectorAll('navPoint').forEach(np=>{
+        const h=(np.querySelector('content')?.getAttribute('src')||'').split('#')[0].split('/').pop();
+        const t=np.querySelector('navLabel > text')?.textContent?.replace(/\s+/g,' ').trim();
+        if(h&&t&&!m[h]) m[h]=t;
+      });
+    }catch{}
+  }
+  return m;
+}
+async function apriEpub(file){
+  $('#riga').textContent = 'Apertura in corso…';
+  try{
+    const zip = await JSZip.loadAsync(file);
+    const cont = await leggi(zip,'META-INF/container.xml');
+    const opfPath = new DOMParser().parseFromString(cont,'application/xml').querySelector('rootfile').getAttribute('full-path');
+    const base = opfPath.includes('/') ? opfPath.slice(0,opfPath.lastIndexOf('/')+1) : '';
+    const opf = new DOMParser().parseFromString(await leggi(zip,opfPath),'application/xml');
+    const titolo = (opf.getElementsByTagName('dc:title')[0]||opf.querySelector('title'))?.textContent?.trim() || file.name.replace(/\.epub$/i,'');
+    const manifest = {};
+    opf.querySelectorAll('manifest > item').forEach(it=>{
+      manifest[it.getAttribute('id')] = {href:it.getAttribute('href'), tipo:it.getAttribute('media-type')||''};
+    });
+    const ordine = [...opf.querySelectorAll('spine > itemref')].map(r=>manifest[r.getAttribute('idref')]).filter(m=>m&&/xhtml|html/.test(m.tipo));
+    const toc = await leggiToc(zip,base,opf,manifest);
+    const capitoli = [];
+    for(const m of ordine){
+      const path = risolvi(base,m.href);
+      let g; try{ g = await leggi(zip,path); }catch{ continue; }
+      const doc = new DOMParser().parseFromString(g,'text/html');
+      doc.querySelectorAll('script,style,nav,svg').forEach(n=>n.remove());
+      const cv = estraiBlocchi(doc);
+      if(!cv.length) continue;
+      const f0 = path.split('/').pop();
+      const intest = doc.querySelector('h1,h2,h3')?.textContent?.replace(/\s+/g,' ').trim();
+      capitoli.push({titolo: toc[f0] || toc[path] || intest || cv[0].slice(0,60), capoversi:cv});
+    }
+    if(!capitoli.length) throw new Error('vuoto');
+    libro = {titolo, capitoli};
+    $('#indice').hidden = false;
+    disegnaIndice(); apriCapitolo(0);
+  }catch(e){
+    $('#riga').textContent = 'EPUB non leggibile — se ha DRM non si apre';
+  }
+}
+
+/* ---------- indice e lettura ---------- */
+function disegnaIndice(){
+  const box = $('#indice'); box.innerHTML='';
+  libro.capitoli.forEach((c,i)=>{
+    const d = document.createElement('div');
+    d.className = 'cap' + (i===iCap?' corrente':'');
+    const n = document.createElement('span'); n.className='n'; n.textContent=String(i+1).padStart(2,'0');
+    const t = document.createElement('span'); t.textContent=c.titolo;
+    d.append(n,t);
+    d.addEventListener('click', ()=>{ apriCapitolo(i); $('#indice').hidden=true; });
+    box.appendChild(d);
+  });
+}
+$('#btnIndice').addEventListener('click', ()=>{
+  if(!libro) return;
+  $('#indice').hidden = !$('#indice').hidden;
+});
+function apriCapitolo(i){
+  if(!libro||i<0||i>=libro.capitoli.length) return;
+  iCap = i;
+  const c = libro.capitoli[i], box = $('#lettura');
+  box.innerHTML='';
+  const h = document.createElement('h4'); h.textContent=c.titolo; box.appendChild(h);
+  c.capoversi.forEach(t=>{
+    const p = document.createElement('p'); p.textContent=t;
+    p.addEventListener('click', ()=>{ p.classList.toggle('sel'); contaSel(); });
+    box.appendChild(p);
+  });
+  window.scrollTo(0,0);
+  $('#btnPrec').disabled = i===0;
+  $('#btnSucc').disabled = i===libro.capitoli.length-1;
+  disegnaIndice(); contaSel(); riga();
+}
+function contaSel(){
+  const n = $$('#lettura p.sel').length;
+  $('#contaSel').textContent = n ? n+' scelti' : 'niente scelto = tutto il capitolo';
+}
+$('#btnPrec').addEventListener('click', ()=>apriCapitolo(iCap-1));
+$('#btnSucc').addEventListener('click', ()=>apriCapitolo(iCap+1));
+$('#btnUsaSel').addEventListener('click', ()=>{
+  if(iCap<0) return;
+  const sel = $$('#lettura p.sel').map(p=>p.textContent);
+  metti((sel.length ? sel : libro.capitoli[iCap].capoversi).join('\n\n'));
+  vaiA('banco');
+});
+
+/* ---------- testo di lavoro ---------- */
+function metti(t){
+  testoLavoro = t;
+  $('#anteprima').textContent = t;
+  $('#fonte').value = t;
+  riga();
+}
+$('#btnEspandi').addEventListener('click', ()=>{
+  const a = $('#anteprima');
+  a.classList.toggle('aperto');
+  $('#btnEspandi').textContent = a.classList.contains('aperto') ? 'Riduci' : 'Espandi';
+});
+$('#anteprima').addEventListener('click', ()=>{
+  if(!$('#anteprima').classList.contains('aperto')) $('#btnEspandi').click();
+});
+$('#btnModifica').addEventListener('click', ()=>{
+  const t = $('#fonte');
+  t.hidden = !t.hidden;
+  $('#btnModifica').textContent = t.hidden ? 'Modifica' : 'Chiudi';
+  $('#anteprima').hidden = !t.hidden;
+  if(!t.hidden) t.focus();
+});
+$('#fonte').addEventListener('input', ()=>{
+  testoLavoro = $('#fonte').value;
+  $('#anteprima').textContent = testoLavoro;
+  riga();
+});
+
+/* ---------- risultato ---------- */
+function mostra(testo, html){
+  const r = $('#risultato');
+  if(html) r.innerHTML = html; else r.textContent = testo;
+  r.dataset.testo = testo;
+  r.scrollIntoView({behavior:'smooth', block:'center'});
+}
+const testoRisultato = () => $('#risultato').dataset.testo || '';
+
+/* ---------- operazioni ---------- */
+const VUOTE = new Set(['che','non','per','con','una','uno','del','della','dei','delle','nel','nella','come','più','sono','era','erano','essere','stato','ma','se','lo','la','le','gli','suo','sua','sue','suoi','loro','mio','mia','questo','questa','quello','quella','quel','ogni','tutto','tutti','tutta','cosa','poi','anche','quando','dove','così','solo','ancora','sempre','mai','due','tre','ora','allora','dopo','prima','senza','sopra','sotto','molto','poco','altro','altra','altri','stesso','fatto','detto','volta','modo']);
+const op = {
+  alfa: t => frasi(t).sort((a,b)=>chiave(a).localeCompare(chiave(b),'it',{sensitivity:'base'})).join('\n'),
+  inverso: t => frasi(t).reverse().join('\n'),
+  dialogato: t => frasi(t).filter(f=>/[«»"“”]|^\s*—|\s—\s/.test(f)).join('\n'),
+  ultime: t => frasi(t).map(f=>{const p=parole(f);return p.length?p[p.length-1]:'';}).filter(Boolean).join('\n'),
+  anadiplosi(t){
+    const f = frasi(t);
+    if(f.length<2) return '';
+    const chiavi = f.map(s=>{const p=parole(s); return p.length ? norm(p[p.length-1]) : '';});
+    const insiemi = f.map(s=>new Set(parole(s).map(norm)));
+    let best = [];
+    for(let s=0;s<f.length;s++){
+      const usate = new Set([s]); const cat=[s]; let cur=s;
+      while(true){
+        const k = chiavi[cur];
+        if(!k || k.length<4 || VUOTE.has(k)) break;
+        let next=-1;
+        for(let j=0;j<f.length;j++){ if(usate.has(j)) continue; if(insiemi[j].has(k)){ next=j; break; } }
+        if(next<0) break;
+        usate.add(next); cat.push(next); cur=next;
+      }
+      if(cat.length>best.length) best=cat;
+    }
+    if(best.length<2) return 'Nessuna catena: in questo passo nessuna ultima parola ricompare altrove. Prova su un capitolo intero.';
+    return best.map(i=>f[i]).join('\n');
+  },
+  incipit: t => capoversi(t).map(c=>frasi(c)[0]).filter(Boolean).join('\n'),
+  lunghe: t => frasi(t).filter(f=>parole(f).length>25).join('\n\n'),
+  brevi: t => frasi(t).filter(f=>parole(f).length<8).join('\n')
+};
+function corpus(){
+  if($('#tuttoLibro').checked && libro)
+    return libro.capitoli.map((c,i)=>({et:String(i+1).padStart(2,'0'), testo:c.capoversi.join('\n')}));
+  return [{et:'', testo:testoLavoro}];
+}
+$$('[data-op]').forEach(b=>b.addEventListener('click', ()=>{
+  const nome = b.dataset.op;
+
+  if(nome==='concordanza'||nome==='frasiCon'){
+    const w = norm($('#parola').value);
+    if(!w){ mostra('Scrivi una parola nel campo qui sopra.'); return; }
+    const bl = corpus();
+    if(!bl.some(x=>x.testo.trim())){ mostra('Non c\'è testo su cui cercare.'); return; }
+    if(nome==='frasiCon'){
+      const out=[];
+      bl.forEach(x=>frasi(x.testo).filter(f=>parole(f).map(norm).includes(w)).forEach(f=>out.push(x.et?'['+x.et+'] '+f:f)));
+      mostra(out.length?out.join('\n\n'):'Nessuna frase con «'+$('#parola').value+'».');
+      return;
+    }
+    const righe=[];
+    bl.forEach(x=>{
+      const tok = x.testo.replace(/\s+/g,' ').split(' ');
+      tok.forEach((v,i)=>{
+        if(norm(v)===w) righe.push({et:x.et, sx:tok.slice(Math.max(0,i-6),i).join(' '), c:v, dx:tok.slice(i+1,i+7).join(' ')});
+      });
+    });
+    if(!righe.length){ mostra('Nessuna occorrenza di «'+$('#parola').value+'».'); return; }
+    mostra(
+      righe.map(r=>(r.et?'['+r.et+'] ':'')+r.sx+' '+r.c+' '+r.dx).join('\n'),
+      '<div class="kwic">'+righe.map(r=>(r.et?'<span class="fonte">'+r.et+'</span> ':'')+esc(r.sx)+' <b>'+esc(r.c)+'</b> '+esc(r.dx)).join('<br>')+'</div>'
+    );
+    return;
+  }
+
+  if(!testoLavoro.trim()){ mostra('Il testo di lavoro è vuoto. Scegli un passo dalla Lettura.'); return; }
+  if(nome==='tessere'){ apriTessere(testoLavoro); return; }
+  mostra(op[nome](testoLavoro) || 'L\'operazione non ha prodotto niente su questo testo.');
+}));
+
+/* ---------- cancellatura ---------- */
+$('#btnCaricaCanc').addEventListener('click', ()=>{
+  const box = $('#cancellaBox');
+  if(!testoLavoro.trim()){ box.textContent='Il testo di lavoro è vuoto.'; return; }
+  box.innerHTML='';
+  testoLavoro.split(/(\s+)/).forEach(tok=>{
+    if(/^\s+$/.test(tok)){ box.appendChild(document.createTextNode(tok)); return; }
+    const s = document.createElement('span'); s.className='w'; s.textContent=tok;
+    box.appendChild(s);
+  });
+});
+$('#cancellaBox').addEventListener('click', e=>{ if(e.target.classList.contains('w')) e.target.classList.toggle('off'); });
+$('#btnInverti').addEventListener('click', ()=>$$('#cancellaBox .w').forEach(w=>w.classList.toggle('off')));
+$('#btnAzzeraCanc').addEventListener('click', ()=>$$('#cancellaBox .w').forEach(w=>w.classList.remove('off')));
+$('#btnCancRis').addEventListener('click', ()=>{
+  const w = $$('#cancellaBox .w');
+  if(!w.length){ mostra('Carica prima il testo.'); return; }
+  mostra(w.filter(x=>!x.classList.contains('off')).map(x=>x.textContent).join(' '));
+});
+
+/* ---------- tessere ---------- */
+let tessere=[], sel=null;
+function apriTessere(t){
+  tessere = frasi(t); sel=null;
+  $('#tessereWrap').hidden=false;
+  disegnaTessere();
+}
+function disegnaTessere(){
+  const box=$('#tessereBox'); box.innerHTML='';
+  tessere.forEach((f,i)=>{
+    const d=document.createElement('div');
+    d.className='tessera'+(sel===i?' sel':'');
+    d.textContent=f;
+    d.addEventListener('click', ()=>{
+      if(sel===null) sel=i;
+      else if(sel===i) sel=null;
+      else { [tessere[sel],tessere[i]]=[tessere[i],tessere[sel]]; sel=null; }
+      disegnaTessere();
+    });
+    box.appendChild(d);
+  });
+}
+$('#btnMescola').addEventListener('click', ()=>{
+  for(let i=tessere.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [tessere[i],tessere[j]]=[tessere[j],tessere[i]]; }
+  sel=null; disegnaTessere();
+});
+$('#btnTessRis').addEventListener('click', ()=>{
+  if(!tessere.length){ mostra('Nessuna tessera.'); return; }
+  mostra(tessere.join(' '));
+});
+
+/* ---------- uscite ---------- */
+$('#btnRilancia').addEventListener('click', ()=>{
+  const t = testoRisultato(); if(!t) return;
+  metti(t);
+  $('#anteprima').scrollIntoView({behavior:'smooth', block:'center'});
+});
+$('#btnSalva').addEventListener('click', ()=>{
+  const t = testoRisultato(); if(!t) return;
+  versioni.unshift({ora:new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}), t});
+  disegnaVersioni();
+});
+function disegnaVersioni(){
+  const box=$('#versioni'); box.innerHTML='';
+  versioni.forEach(v=>{
+    const d=document.createElement('div'); d.className='versione';
+    const e=document.createElement('div'); e.className='et'; e.textContent=v.ora;
+    const x=document.createElement('div'); x.className='tx'; x.textContent=v.t;
+    x.addEventListener('click', ()=>metti(v.t));
+    d.append(e,x); box.appendChild(d);
+  });
+}
+$('#btnCopia').addEventListener('click', async ()=>{
+  const t=testoRisultato(); if(!t) return;
+  try{ await navigator.clipboard.writeText(t); tocco('#btnCopia','Copiato'); }
+  catch{ tocco('#btnCopia','Copia a mano'); }
+});
+function tocco(s,m){ const b=$(s), v=b.textContent; b.textContent=m; setTimeout(()=>b.textContent=v,1400); }
+function scarica(t,n){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([t],{type:'text/plain;charset=utf-8'}));
+  a.download=n; a.click(); URL.revokeObjectURL(a.href);
+}
+$('#btnScarica').addEventListener('click', ()=>{ const t=testoRisultato(); if(t) scarica(t,'banco-risultato.txt'); });
+$('#btnScaricaTutto').addEventListener('click', ()=>{
+  if(!versioni.length) return;
+  scarica(versioni.map(v=>'['+v.ora+']\n'+v.t).join('\n\n————\n\n'),'banco-versioni.txt');
+});
+
+/* ---------- ingresso ---------- */
+$('#btnEpub').addEventListener('click', ()=>$('#fileEpub').click());
+$('#fileEpub').addEventListener('change', e=>{ const f=e.target.files[0]; if(f) apriEpub(f); });
+$('#btnTxt').addEventListener('click', ()=>$('#fileTxt').click());
+$('#fileTxt').addEventListener('change', e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{
+    libro = {titolo:f.name.replace(/\.txt$/i,''), capitoli:[{titolo:f.name.replace(/\.txt$/i,''), capoversi:r.result.split(/\n{2,}/).map(s=>s.trim()).filter(Boolean)}]};
+    $('#indice').hidden=false; disegnaIndice(); apriCapitolo(0);
+  };
+  r.readAsText(f,'utf-8');
+});
+
+const CAMPIONE = `Una delle poche cose, anzi forse la sola ch'io sapessi di certo era questa: che mi chiamavo Mattia Pascal. E me ne approfittavo. Ogni qual volta qualcuno de' miei amici o conoscenti dimostrava d'aver perduto il senno fino al punto di venire da me per qualche consiglio o suggerimento, mi stringevo nelle spalle, socchiudevo gli occhi e gli rispondevo:
+— Io mi chiamo Mattia Pascal.
+— Grazie, caro. Questo lo so.
+— E ti par poco?
+Non pareva molto, per dir la verità, neanche a me. Ma ignoravo allora che cosa volesse dire il non sapere neppur questo, il non poter più rispondere, cioè, come prima, all'occorrenza:
+— Io mi chiamo Mattia Pascal.
+Qualcuno vorrà bene compiangermi (costa così poco), immaginando l'atroce cordoglio d'un disgraziato, al quale avvenga di scoprire tutt'a un tratto che... sì, niente, insomma: né padre, né madre, né come fu o come non fu; e vorrà pur bene indignarsi (costa anche meno) della corruzione dei costumi, e de' vizii, e della tristezza dei tempi, che di tanto male possono esser cagione a un povero innocente.
+Fui, per circa due anni, non so se più cacciatore di topi che guardiano di libri nella biblioteca che un Monsignor Boccamazza, nel 1803, volle lasciar morendo al nostro Comune. È ben chiaro che questo Monsignore dovette conoscer poco l'indole e le abitudini de' suoi concittadini; o forse sperò che il suo lascito dovesse col tempo e con la comodità accendere nel loro animo l'amore per lo studio. Finora, ne posso rendere testimonianza, non si è acceso: e questo dico in lode de' miei concittadini.`;
+
+$('#btnCampione').addEventListener('click', ()=>{
+  libro = {titolo:'Il fu Mattia Pascal', capitoli:[{titolo:'Premessa', capoversi:CAMPIONE.split('\n')}]};
+  $('#indice').hidden=false; disegnaIndice(); apriCapitolo(0);
+});
+
+riga();
+</script>
+</body>
+</html>
