@@ -92,7 +92,7 @@ label.check{font-size:.66rem;display:flex;align-items:center;gap:.4rem;margin-to
 }
 #anteprima.aperto{max-height:none;overflow:visible;cursor:default}
 #anteprima:empty::before{content:"Vuoto. Scegli un passo dalla Lettura.";color:var(--tenue);font-style:italic}
-#fonte{width:100%;min-height:9rem;background:var(--alta);border:1px solid var(--matita);padding:.7rem;font-family:"Newsreader",serif;font-size:1rem;line-height:1.55;color:var(--inchiostro);resize:vertical;border-radius:0}
+#fonte,#incolla{width:100%;min-height:9rem;background:var(--alta);border:1px solid var(--matita);padding:.7rem;font-family:"Newsreader",serif;font-size:1rem;line-height:1.55;color:var(--inchiostro);resize:vertical;border-radius:0}
 
 .tabop{display:flex;border:1px solid var(--inchiostro);margin-bottom:.8rem}
 .tabop button{flex:1;border:0;border-right:1px solid var(--filo);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;padding:.55rem .2rem}
@@ -142,11 +142,19 @@ label.check{font-size:.66rem;display:flex;align-items:center;gap:.4rem;margin-to
     <div class="row">
       <button id="btnEpub">Apri .epub</button>
       <button class="ghost" id="btnTxt">Apri .txt</button>
+      <button class="ghost" id="btnIncolla">Incolla</button>
       <button class="ghost" id="btnCampione">Campione</button>
       <button class="ghost" id="btnIndice">Indice</button>
     </div>
     <input type="file" id="fileEpub" accept=".epub,application/epub+zip" hidden>
     <input type="file" id="fileTxt" accept=".txt,text/plain" hidden>
+    <div id="riquadroIncolla" hidden style="margin-top:.7rem">
+      <textarea id="incolla" placeholder="Scrivi o incolla qui. Una riga vuota separa i capoversi."></textarea>
+      <div class="row" style="margin-top:.4rem">
+        <button id="btnApriIncolla">Apri nel lettore</button>
+        <button class="ghost" id="btnChiudiIncolla">Annulla</button>
+      </div>
+    </div>
     <div id="indice" hidden style="margin-top:.7rem"></div>
   </div>
 
@@ -238,7 +246,11 @@ label.check{font-size:.66rem;display:flex;align-items:center;gap:.4rem;margin-to
   <div class="blocco">
     <h2>Versioni</h2>
     <div id="versioni"></div>
-    <div class="row" style="margin-top:.6rem"><button class="ghost" id="btnScaricaTutto">Scarica tutte</button></div>
+    <div class="row" style="margin-top:.6rem">
+      <button class="ghost" id="btnScaricaTutto">Scarica tutte</button>
+      <button class="ghost" id="btnScorda">Svuota tutto</button>
+    </div>
+    <p class="nota">Libro, testo di lavoro e versioni restano anche chiudendo l'app.</p>
   </div>
 </div>
 
@@ -389,7 +401,7 @@ async function apriEpub(file){
     if(!capitoli.length) throw new Error('vuoto');
     libro = {titolo, capitoli};
     $('#indice').hidden = false;
-    disegnaIndice(); apriCapitolo(0);
+    disegnaIndice(); apriCapitolo(0); salva();
   }catch(e){
     $('#riga').textContent = 'EPUB non leggibile — se ha DRM non si apre';
   }
@@ -426,7 +438,7 @@ function apriCapitolo(i){
   window.scrollTo(0,0);
   $('#btnPrec').disabled = i===0;
   $('#btnSucc').disabled = i===libro.capitoli.length-1;
-  disegnaIndice(); contaSel(); riga();
+  disegnaIndice(); contaSel(); riga(); salva();
 }
 function contaSel(){
   const n = $$('#lettura p.sel').length;
@@ -446,7 +458,7 @@ function metti(t){
   testoLavoro = t;
   $('#anteprima').textContent = t;
   $('#fonte').value = t;
-  riga();
+  riga(); salva();
 }
 $('#btnEspandi').addEventListener('click', ()=>{
   const a = $('#anteprima');
@@ -463,10 +475,12 @@ $('#btnModifica').addEventListener('click', ()=>{
   $('#anteprima').hidden = !t.hidden;
   if(!t.hidden) t.focus();
 });
+let attesa;
 $('#fonte').addEventListener('input', ()=>{
   testoLavoro = $('#fonte').value;
   $('#anteprima').textContent = testoLavoro;
   riga();
+  clearTimeout(attesa); attesa = setTimeout(salva, 600);
 });
 
 /* ---------- risultato ---------- */
@@ -609,7 +623,7 @@ $('#btnRilancia').addEventListener('click', ()=>{
 $('#btnSalva').addEventListener('click', ()=>{
   const t = testoRisultato(); if(!t) return;
   versioni.unshift({ora:new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}), t});
-  disegnaVersioni();
+  disegnaVersioni(); salva();
 });
 function disegnaVersioni(){
   const box=$('#versioni'); box.innerHTML='';
@@ -647,7 +661,7 @@ $('#fileTxt').addEventListener('change', e=>{
   const r=new FileReader();
   r.onload=()=>{
     libro = {titolo:f.name.replace(/\.txt$/i,''), capitoli:[{titolo:f.name.replace(/\.txt$/i,''), capoversi:r.result.split(/\n{2,}/).map(s=>s.trim()).filter(Boolean)}]};
-    $('#indice').hidden=false; disegnaIndice(); apriCapitolo(0);
+    $('#indice').hidden=false; disegnaIndice(); apriCapitolo(0); salva();
   };
   r.readAsText(f,'utf-8');
 });
@@ -663,10 +677,65 @@ Fui, per circa due anni, non so se più cacciatore di topi che guardiano di libr
 
 $('#btnCampione').addEventListener('click', ()=>{
   libro = {titolo:'Il fu Mattia Pascal', capitoli:[{titolo:'Premessa', capoversi:CAMPIONE.split('\n')}]};
-  $('#indice').hidden=false; disegnaIndice(); apriCapitolo(0);
+  $('#indice').hidden=false; disegnaIndice(); apriCapitolo(0); salva();
+});
+
+/* ---------- incolla a mano ---------- */
+$('#btnIncolla').addEventListener('click', ()=>{
+  const r = $('#riquadroIncolla');
+  r.hidden = !r.hidden;
+  if(!r.hidden) $('#incolla').focus();
+});
+$('#btnChiudiIncolla').addEventListener('click', ()=>{ $('#riquadroIncolla').hidden = true; });
+$('#btnApriIncolla').addEventListener('click', ()=>{
+  const t = $('#incolla').value.trim();
+  if(!t) return;
+  let cv = t.split(/\n{2,}/).map(s=>s.trim()).filter(Boolean);
+  if(cv.length < 2) cv = t.split(/\n/).map(s=>s.trim()).filter(Boolean);
+  libro = {titolo:'Testo incollato', capitoli:[{titolo:'Testo incollato', capoversi:cv}]};
+  $('#riquadroIncolla').hidden = true;
+  $('#indice').hidden = false;
+  disegnaIndice(); apriCapitolo(0); salva();
+});
+
+/* ---------- memoria ---------- */
+const CHIAVE = 'mix.v1';
+function salva(){
+  try{
+    const dati = {testoLavoro, versioni, iCap};
+    if(libro){
+      const serie = JSON.stringify(libro);
+      if(serie.length < 2500000) dati.libro = libro;
+    }
+    localStorage.setItem(CHIAVE, JSON.stringify(dati));
+  }catch(e){ /* memoria piena o non disponibile: si prosegue senza */ }
+}
+function ripristina(){
+  let d = null;
+  try{ d = JSON.parse(localStorage.getItem(CHIAVE) || 'null'); }catch{ return; }
+  if(!d) return;
+  versioni = Array.isArray(d.versioni) ? d.versioni : [];
+  disegnaVersioni();
+  if(d.libro && d.libro.capitoli && d.libro.capitoli.length){
+    libro = d.libro;
+    $('#indice').hidden = false;
+    disegnaIndice();
+    apriCapitolo(Math.min(d.iCap >= 0 ? d.iCap : 0, libro.capitoli.length-1));
+  }
+  if(d.testoLavoro) metti(d.testoLavoro);
+  riga();
+}
+$('#btnScorda').addEventListener('click', ()=>{
+  if(!confirm('Cancello libro, testo di lavoro e versioni salvate?')) return;
+  try{ localStorage.removeItem(CHIAVE); }catch{}
+  libro = null; iCap = -1; versioni = []; testoLavoro = '';
+  $('#indice').innerHTML=''; $('#indice').hidden = true;
+  $('#lettura').innerHTML=''; $('#anteprima').textContent=''; $('#fonte').value='';
+  disegnaVersioni(); riga();
 });
 
 riga();
+ripristina();
 </script>
 </body>
 </html>
